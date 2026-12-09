@@ -135,6 +135,7 @@ internal fun WebsiteClientsScreen(onBack: () -> Unit) {
             )
             WebsiteClientTab.MY_DRAMA_LIST -> MyDramaListContent(
                 onOpenWebsite = { uriHandler.openUri("https://mydramalist.com/") },
+                onOpenApiDocs = { uriHandler.openUri("https://mydramalist.github.io/MDL-API/") },
             )
         }
     }
@@ -246,10 +247,26 @@ private fun SimklLibraryContent(
 
         if (visibleEntries.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    if (entries.isEmpty()) "Your Simkl library will appear here after syncing." else "Nothing in this list yet.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                when {
+                    isLoading && entries.isEmpty() -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            "Loading your Simkl library…",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    entries.isEmpty() -> Text(
+                        "Your Simkl library will appear here after syncing.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> Text(
+                        "No titles in ${activeFilter.label.lowercase()} yet.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         } else {
             LazyVerticalGrid(
@@ -334,7 +351,10 @@ private fun TextButtonLike(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MyDramaListContent(onOpenWebsite: () -> Unit) {
+private fun MyDramaListContent(
+    onOpenWebsite: () -> Unit,
+    onOpenApiDocs: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -343,19 +363,34 @@ private fun MyDramaListContent(onOpenWebsite: () -> Unit) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("MyDramaList", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "A native MyDramaList experience is being prepared. You can browse the full website now; API-powered search, personal lists, ratings and reviews can be enabled once you add your developer API key.",
+                    "The native tracker is not connected yet. MyDramaList requires its own developer API key; Nuvio’s existing MDBList ratings integration is a separate service and cannot be used to sign in here.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = onOpenWebsite) { Text("Browse MyDramaList") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onOpenWebsite) { Text("Open MyDramaList") }
+                    OutlinedButton(onClick = onOpenApiDocs) { Text("API documentation") }
+                }
             }
         }
-        Text("Coming next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+
+        Text("What API access enables", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FeatureLine("Discover dramas and movies")
-            FeatureLine("Personal watchlist and completed lists")
-            FeatureLine("Episode progress and ratings")
-            FeatureLine("Reviews, cast and recommendations")
+            FeatureLine("Search dramas, movies and people")
+            FeatureLine("Browse title details, posters, cast and reviews")
+            FeatureLine("Read your watchlists and completion status")
+            FeatureLine("Update episode progress, ratings and reviews")
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Setup requirements", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "A MyDramaList developer API key is required for API requests. Personal list changes also need an authorized OAuth bearer token. The API key is not stored by Nuvio yet, so this page stays read-only until the native account flow is implemented.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
