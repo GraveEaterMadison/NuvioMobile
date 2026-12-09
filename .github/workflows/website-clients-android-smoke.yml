@@ -1,0 +1,72 @@
+name: Website Clients Android Smoke Test
+
+on:
+  push:
+    branches:
+      - feature/website-clients
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-clients-android-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke-test:
+    name: Build, install and launch fullDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare runtime properties
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+        run: |
+          if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+            sed -i -E '/^[[:space:]]*(sdk\\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          else
+            touch local.properties
+          fi
+
+      - name: Build fullDebug APK
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+
+      - name: Upload fullDebug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-clients-full-debug-apk
+          path: androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Install and launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            APK="androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk"
+            APP_ID="$(apkanalyzer manifest application-id "$APK")"
+            echo "Installing $APP_ID"
+            adb install -r "$APK"
+            adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1
+            sleep 10
+            adb shell pidof "$APP_ID"
+            adb logcat -d -t 2500 | grep -E "FATAL EXCEPTION|AndroidRuntime" && exit 1 || true
+            echo "Install and launch smoke test passed for $APP_ID"
